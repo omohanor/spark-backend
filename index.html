@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spark</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --accent: #e0457b; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background-color: #1e1b4b;
+    background-image:
+      radial-gradient(rgba(255,255,255,.12) 2px, transparent 2px),
+      radial-gradient(rgba(255,255,255,.07) 2px, transparent 2px),
+      linear-gradient(135deg, #1e1b4b 0%, #4c1d95 55%, #7c2d7a 100%);
+    background-size: 36px 36px, 36px 36px, 100% 100%;
+    background-position: 0 0, 18px 18px, 0 0;
+    background-attachment: fixed;
+    display: flex; justify-content: center; align-items: flex-start;
+    padding: 40px 16px;
+  }
+  .card {
+    background: #fff; width: 100%; max-width: 400px;
+    border-radius: 20px; padding: 28px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.35);
+  }
+  .hidden { display: none !important; }
+  h2 { margin: 0 0 4px; font-size: 32px; color: var(--accent); text-align: center; }
+  .tag { text-align: center; color: #888; margin: 0 0 20px; font-size: 14px; }
+  input {
+    width: 100%; padding: 12px 14px; margin-bottom: 12px;
+    border: 1px solid #ddd; border-radius: 10px; font-size: 15px; outline: none;
+  }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(224,69,123,.18); }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  button {
+    flex: 1; padding: 12px; border: none; border-radius: 10px;
+    font-size: 15px; font-weight: 600; cursor: pointer;
+    background: var(--accent); color: #fff; transition: transform .1s, opacity .2s;
+  }
+  button:hover { opacity: .9; }
+  button:active { transform: scale(.97); }
+  button.secondary { background: #fff; color: var(--accent); border: 2px solid var(--accent); }
+  .msg { text-align: center; color: #b52f60; font-size: 14px; min-height: 18px; margin-top: 10px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .topbar h2 { margin: 0; font-size: 26px; }
+  .topbar button { flex: none; padding: 8px 14px; font-size: 13px; background: #eceaf5; color: #555; }
+  .person {
+    border: 1px solid #eee; border-radius: 14px; padding: 14px 16px;
+    margin-top: 12px; background: #faf8ff;
+  }
+  .person h3 { margin: 0; font-size: 18px; }
+  .person h3 span { font-weight: 400; color: #888; }
+  .person p { margin: 6px 0 0; color: #555; font-size: 14px; }
+  .actions { display: flex; gap: 8px; margin-top: 12px; }
+  .actions button { padding: 10px; }
+  .actions .pass { background: #eceaf5; color: #555; }
+  .empty { text-align: center; color: #888; margin-top: 12px; }
+</style>
+</head>
+<body>
+
+<div class="card" id="authView">
+  <h2>Spark</h2>
+  <p class="tag">Find your match</p>
+  <input id="name" placeholder="Name (register only)">
+  <input id="age" type="number" placeholder="Age (18+, register only)">
+  <input id="email" type="email" placeholder="Email">
+  <input id="password" type="password" placeholder="Password (8+ characters)">
+  <div class="row">
+    <button onclick="login()">Login</button>
+    <button class="secondary" onclick="register()">Register</button>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+
+<div class="card hidden" id="appView">
+  <div class="topbar">
+    <h2>Spark</h2>
+    <button onclick="logout()">Logout</button>
+  </div>
+  <div class="msg" id="appMsg"></div>
+  <div id="people"></div>
+</div>
+
+<script>
+const API = 'http://localhost:3000/api';
+const $ = id => document.getElementById(id);
+const val = id => $(id).value;
+const esc = s => String(s ?? '').replace(/[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const authHeaders = () => ({
+  'Content-Type': 'application/json',
+  Authorization: 'Bearer ' + localStorage.getItem('token')
+});
+
+function showApp() {
+  $('authView').classList.add('hidden');
+  $('appView').classList.remove('hidden');
+  loadDiscover();
+}
+function showAuth() {
+  $('appView').classList.add('hidden');
+  $('authView').classList.remove('hidden');
+}
+function logout() {
+  localStorage.removeItem('token');
+  showAuth();
+}
+
+async function call(path, body) {
+  $('msg').textContent = '';
+  try {
+    const r = await fetch(API + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await r.json();
+    if (data.token) {
+      localStorage.setItem('token', data.token);
+      showApp();
+    } else {
+      $('msg').textContent = data.error || 'Something went wrong';
+    }
+  } catch (e) { $('msg').textContent = 'Network error: ' + e.message; }
+}
+
+const login = () => call('/login', { email: val('email'), password: val('password') });
+const register = () => call('/register', {
+  name: val('name'),
+  age: parseInt(val('age'), 10),
+  email: val('email'),
+  password: val('password')
+});
+
+async function loadDiscover() {
+  $('appMsg').textContent = '';
+  try {
+    const r = await fetch(API + '/discover', { headers: authHeaders() });
+    if (r.status === 401) { logout(); return; }
+    const list = await r.json();
+    if (!Array.isArray(list)) { $('appMsg').textContent = list.error || 'Error'; return; }
+    $('people').innerHTML = list.length
+      ? list.map(p => `
+          <div class="person">
+            <h3>${esc(p.name)} <span>${esc(p.age)}</span></h3>
+            <p>${esc(p.bio) || 'No bio yet'}</p>
+            <div class="actions">
+              <button class="pass" onclick="swipe(${Number(p.id)}, 'pass')">Pass</button>
+              <button onclick="swipe(${Number(p.id)}, 'like')">Like</button>
+            </div>
+          </div>`).join('')
+      : '<p class="empty">No one yet</p>';
+  } catch (e) { $('appMsg').textContent = 'Network error: ' + e.message; }
+}
+
+async function swipe(targetId, type) {
+  try {
+    const r = await fetch(API + '/swipe', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ targetId, type })
+    });
+    const data = await r.json();
+    if (data.matched) alert("It's a match!");
+    else if (data.error) $('appMsg').textContent = data.error;
+    loadDiscover();
+  } catch (e) { $('appMsg').textContent = 'Network error: ' + e.message; }
+}
+
+if (localStorage.getItem('token')) showApp();
+</script>
+</body>
+</html>

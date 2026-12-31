@@ -1,0 +1,14 @@
+{
+    "$schema": "https://json.schemastore.org/package.json",
+    "name": "spark-backend",
+    "version": "1.0.0",
+    "description": "Backend API for the Spark dating app",
+    "main": "server.js",
+    "type": "module",
+    "private": true,
+    "scripts": {
+        "start": "node server.js",
+        "dev": "node --watch server.js"
+    },
+    "dependencies": {}
+}
